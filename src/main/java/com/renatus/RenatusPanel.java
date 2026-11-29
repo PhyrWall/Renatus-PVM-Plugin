@@ -52,6 +52,7 @@ import net.runelite.client.ui.components.ProgressBar;
 import net.runelite.client.ui.components.materialtabs.MaterialTab;
 import net.runelite.client.ui.components.materialtabs.MaterialTabGroup;
 import net.runelite.client.util.QuantityFormatter;
+import org.apache.commons.text.StringEscapeUtils;
 
 /**
  * Side panel. Every public method must be called on the Swing EDT.
@@ -631,7 +632,7 @@ class RenatusPanel extends PluginPanel
 
 	private JLabel suggestionLabel(String name, int index)
 	{
-		JLabel label = new JLabel(name);
+		JLabel label = plainLabel(name);
 		label.setFont(FontManager.getRunescapeSmallFont());
 		label.setForeground(Color.WHITE);
 		label.setOpaque(true);
@@ -844,9 +845,12 @@ class RenatusPanel extends PluginPanel
 		JMenuItem deny = new JMenuItem("Deny split");
 		deny.addActionListener(e ->
 		{
-			int choice = JOptionPane.showConfirmDialog(this,
-				"Deny the " + split.getItemName() + " split from " + split.getSubmitter() + "?\n"
-					+ "You can't change your answer afterwards.",
+			// A label, not a String: JOptionPane puts each line of a String in its own
+			// label, so a line break in the server's text could start an HTML one.
+			JLabel question = new JLabel("<html>Deny the " + escape(split.getItemName())
+				+ " split from " + escape(split.getSubmitter()) + "?<br>"
+				+ "You can't change your answer afterwards.</html>");
+			int choice = JOptionPane.showConfirmDialog(this, question,
 				"Deny split " + code, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
 			if (choice == JOptionPane.YES_OPTION)
 			{
@@ -1077,7 +1081,7 @@ class RenatusPanel extends PluginPanel
 	/** clickable participant name to look them up unless they've left the clan. */
 	private JLabel participantLabel(String name, boolean submitter)
 	{
-		JLabel label = new JLabel(displayName(name) + (submitter ? " (submitter)" : ""));
+		JLabel label = plainLabel(displayName(name) + (submitter ? " (submitter)" : ""));
 		label.setFont(FontManager.getRunescapeSmallFont());
 		if (!Split.isLookupable(name))
 		{
@@ -1144,7 +1148,9 @@ class RenatusPanel extends PluginPanel
 		for (int i = 0; i < participants.size(); i++)
 		{
 			String name = participants.get(i);
-			JMenuItem item = new JMenuItem(displayName(name) + (i == 0 ? " (submitter)" : ""));
+			JMenuItem item = new JMenuItem();
+			item.putClientProperty("html.disable", Boolean.TRUE); // must be set before the text
+			item.setText(displayName(name) + (i == 0 ? " (submitter)" : ""));
 			if (Split.isLookupable(name))
 			{
 				item.addActionListener(e -> lookup(name));
@@ -1278,9 +1284,21 @@ class RenatusPanel extends PluginPanel
 		return bar;
 	}
 
+	/**
+	 * A label that never renders its text as HTML. The property must be set before
+	 * the text: passing the text to the constructor would already parse it as HTML.
+	 */
+	private static JLabel plainLabel(String text)
+	{
+		JLabel label = new JLabel();
+		label.putClientProperty("html.disable", Boolean.TRUE);
+		label.setText(text);
+		return label;
+	}
+
 	private static JLabel bold(String text, Color color)
 	{
-		JLabel label = new JLabel(text);
+		JLabel label = plainLabel(text);
 		label.setFont(FontManager.getRunescapeBoldFont());
 		label.setForeground(color);
 		return label;
@@ -1288,7 +1306,7 @@ class RenatusPanel extends PluginPanel
 
 	private static JLabel muted(String text)
 	{
-		JLabel label = new JLabel(text);
+		JLabel label = plainLabel(text);
 		label.setFont(FontManager.getRunescapeSmallFont());
 		label.setForeground(MUTED);
 		return label;
@@ -1296,7 +1314,7 @@ class RenatusPanel extends PluginPanel
 
 	private static JLabel value(String text)
 	{
-		JLabel label = new JLabel(text);
+		JLabel label = plainLabel(text);
 		label.setFont(FontManager.getRunescapeSmallFont());
 		label.setForeground(Color.WHITE);
 		return label;
@@ -1312,12 +1330,8 @@ class RenatusPanel extends PluginPanel
 		return iso != null && iso.length() >= 10 ? iso.substring(0, 10) : "";
 	}
 
-	private static String escape(String text)
+	private static String escape(@Nullable String text)
 	{
-		if (text == null)
-		{
-			return "";
-		}
-		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+		return text == null ? "" : StringEscapeUtils.escapeHtml4(text);
 	}
 }
